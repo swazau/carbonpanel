@@ -27,6 +27,7 @@ import (
 	"github.com/athNdev/carbon-panel/internal/docker"
 	"github.com/athNdev/carbon-panel/internal/events"
 	"github.com/athNdev/carbon-panel/internal/hostmount"
+	"github.com/athNdev/carbon-panel/internal/kuberuntime"
 	"github.com/athNdev/carbon-panel/internal/metrics"
 	"github.com/athNdev/carbon-panel/internal/module"
 	"github.com/athNdev/carbon-panel/internal/nodestorage"
@@ -274,6 +275,20 @@ func main() {
 		log.Fatal("Failed to initialize controller installation identity: %v", err)
 	}
 	log.Info("Controller installation identity: %s", installationID)
+
+	// On Kubernetes the Docker API is answered in this process and containers
+	// run as pods. Everything below keeps using an ordinary Docker client.
+	if kuberuntime.Enabled(cfg.Docker.Host) {
+		kube, err := kuberuntime.Start(ctx, kuberuntime.Options{
+			DataDir: cfg.Storage.DataDir, NetworkName: cfg.Docker.NetworkName, Log: log,
+		})
+		if err != nil {
+			log.Fatal("Failed to start the Kubernetes runtime: %v", err)
+		}
+		defer kube.Close()
+		cfg.Docker.Host = kuberuntime.Host
+		log.Info("Containers run as Kubernetes pods: %s", kube.Describe())
+	}
 
 	// Initialize Docker client with configuration
 	dockerClient, err := docker.NewClient(cfg.Docker.Host, log, docker.ClientConfig{
