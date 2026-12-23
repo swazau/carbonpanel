@@ -13,6 +13,13 @@ sources:
 - Changes to module image inputs also run the build-only `build-inputs.yml`
   workflow for Geyser and status on Linux amd64/arm64. PR checks do not log in
   to a registry or publish images; module-tag publication remains separate.
+- A pull request that changes `scripts/web-build.sh` also runs
+  `build-inputs.yml`, which builds the panel image for Linux amd64. The image
+  runs that script on Alpine; the frontend build in `ci.yml` runs it on Ubuntu,
+  so it can pass while the image build fails. Most other Go and console source
+  changes do not start this workflow. After merge, `cd.yml` builds the image
+  for the current main tip once its CI passes, so a superseded commit is built
+  only as part of a later one.
 - Ignore policy changes run a Git sentinel matrix and compare actual clean and
   cluttered Docker contexts, including required worker and backup sources.
 - Validation retains the full lint debt and structured vulnerability scan

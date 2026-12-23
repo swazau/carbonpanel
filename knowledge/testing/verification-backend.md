@@ -8,6 +8,11 @@ sources:
   - title: Parent concept
     resource: verification.md
 ---
+`make verify` runs `go vet`, `go test`, the Frontend block below and other local
+checks, but not `go build`, the production frontend build or the CI-only gates
+described here. See [checking a change locally](../../docs/development.md#checking-a-change-locally).
+Use the single commands to rerun one check.
+
 # Backend
 
 ```sh

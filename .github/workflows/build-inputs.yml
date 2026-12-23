@@ -27,6 +27,8 @@ on:
       - 'docker/Dockerfile.geyser'
       - 'docker/Dockerfile.status'
       - 'docker/Dockerfile.carbon-panel'
+      # Not in the push list: cd.yml builds the main tip once CI passes.
+      - 'scripts/web-build.sh'
       - 'cmd/geyser/**'
       - 'cmd/status/**'
       - 'pkg/proto/**'

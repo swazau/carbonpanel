@@ -277,8 +277,22 @@ Use the default base when preparing a Pages artifact. Test search in a built
 preview; Starlight's production search index is generated at build time.
 
 The docs project's normal development server previews working-tree content and
-labels its banner accordingly. Use the combined build to verify the publication
-pin and generated API schema.
+labels its banner accordingly. It reads a copy of the version index that a clean
+checkout does not have. From the repository root, in Bash, install the packages
+and make the copy before starting it:
+
+```sh
+(cd docs/carbon-panel && npm ci)
+mkdir -p docs/carbon-panel/src/generated
+cp docs/version-index.json docs/carbon-panel/src/generated/
+make dev-docs
+```
+
+Without Make, run `npm run dev` in `docs/carbon-panel` instead of the last line.
+Open `http://localhost:4321/docs/`. Without the copy, pages return a 500. If the
+server was already running, restart it after copying. Git does not ignore
+`src/generated/`, so do not commit it. Use the combined build to verify the
+publication pin and generated API schema.
 
 ## Interactive homepage fragments
 

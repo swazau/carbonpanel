@@ -37,9 +37,11 @@ frozen lockfile.
 Go format and Go lint report only what the branch adds, including uncommitted
 work, relative to `main` of the `carbon-mine/carbonpanel` remote, or of `origin`
 if there is none. Fetch first. If the pull request targets another branch, name
-it: `VERIFY_BASE=origin/<branch> make verify`. CI has no Go format check. Part
-of `main` is not `gofmt`-clean, so editing an unformatted block can report it,
-and so can renaming an unformatted file until the rename is staged.
+it on that remote: `VERIFY_BASE=<remote>/<branch> make verify`. In a fork clone
+`origin` is your fork, so add a remote for `carbon-mine/carbonpanel` first if you
+have none. CI has no Go format check. Part of `main` is not `gofmt`-clean, so
+editing an unformatted block can report it, and so can renaming an unformatted
+file until the rename is staged.
 
 A pass does not replace CI. The Go steps cover the operating system they run on;
 CI lints and runs the full suite on Linux, and compiles every package and runs

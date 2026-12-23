@@ -36,10 +36,13 @@ documentation fixes are welcome.
 
 ## Build and verify
 
-Run the narrowest check while iterating, then the checks for every area you
-changed before opening a pull request.
+Run the narrowest check while iterating. Before opening a pull request, run
+`make verify` from the repository root, in Bash (Git Bash on Windows). It runs
+the Go and console static checks and tests, and the protobuf and `knowledge/`
+lint. `make verify-fast` leaves out the tests.
 [CONTRIBUTING.md](https://github.com/carbon-mine/carbonpanel/blob/main/CONTRIBUTING.md#checks-to-run)
-lists them by area, including the Go and console lint that CI runs.
+says what to fetch first, including in a fork clone, and lists by area what else
+to run.
 
 Build the embedded console before producing a binary:
 
