@@ -1,0 +1,89 @@
+name: Qualify distroless images
+on:
+  push:
+    branches: ['qualify/**']
+permissions:
+  contents: read
+jobs:
+  qualify:
+    name: Hosted ${{ matrix.mode }} qualification (amd64)
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [host, bridge]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BASELINE_TAG: carbonpanel-v2.2.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check out the pull request commit as the product
+        run: |
+          set -euo pipefail
+          sha=$(git rev-parse HEAD^)
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/qualify-distroless.yml
+          echo "STAGED_SHA=$sha" >> "$GITHUB_ENV"
+          git worktree add --detach qualification-product "$sha"
+          echo "Product commit: \`$sha\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: Build the panel image and start both images with the native probe
+        run: |
+          set -euo pipefail
+          cd qualification-product
+          docker buildx build --load --platform linux/amd64 --file docker/Dockerfile.carbon-panel \
+            --build-arg APP_VERSION=2.2.2-qualify --build-arg "APP_COMMIT=$STAGED_SHA" --tag panel:qualify .
+          { echo '### Image smoke check'; echo '```'; bash scripts/panel-image-smoke.sh panel:qualify; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Assemble the release image and serve it from a loopback registry
+        run: |
+          set -euo pipefail
+          context="$RUNNER_TEMP/release-context"
+          mkdir -p "$context/linux_amd64" "$RUNNER_TEMP/compose-qualification/evidence"
+          docker create --name binaries panel:qualify
+          docker cp binaries:/app/carbon-panel "$context/linux_amd64/carbon-panel"
+          docker cp binaries:/usr/local/bin/carbon-storage "$context/linux_amd64/carbon-storage"
+          docker rm binaries
+          cp qualification-product/config.example.yaml "$context/"
+          docker run -d --name compose-qualification-registry -p 127.0.0.1:5000:5000 registry:2
+          for ((i=0; i<30; i++)); do curl -sf http://127.0.0.1:5000/v2/ >/dev/null && break; sleep 1; done
+          tag=127.0.0.1:5000/carbonpanel:candidate
+          docker build --platform linux/amd64 --build-arg TARGETARCH=amd64 --build-arg APP_VERSION=2.2.2-qualify \
+            --label "org.opencontainers.image.revision=$STAGED_SHA" \
+            --file qualification-product/docker/Dockerfile.release --tag "$tag" "$context"
+          docker push "$tag"
+          echo "CANDIDATE_IMAGE=$(docker image inspect "$tag" | jq -er '.[0].RepoDigests[] | select(startswith("127.0.0.1:5000/carbonpanel@"))')" >> "$GITHUB_ENV"
+          gh release download "$BASELINE_TAG" -R carbon-mine/carbonpanel -p release-manifest.json -D "$RUNNER_TEMP"
+          manifest="$RUNNER_TEMP/release-manifest.json"
+          echo "BASELINE_IMAGE=$(jq -er '(.github_image | split(":")[0]) + "@" + .image_digest' "$manifest")" >> "$GITHUB_ENV"
+          echo "BASELINE_COMMIT=$(jq -er .commit "$manifest")" >> "$GITHUB_ENV"
+      - name: Compose install, upgrade and rollback
+        env:
+          MODE: ${{ matrix.mode }}
+        run: |
+          set -euo pipefail
+          npm ci --prefix scripts/qualify-compose-client --ignore-scripts --no-audit --no-fund
+          export QUALIFY_NPM_PREFIX="$PWD/scripts/qualify-compose-client"
+          bash scripts/qualify-compose-release.sh "$RUNNER_TEMP/compose-qualification" "$PWD/qualification-product" "$MODE"
+          echo "PASS qualify-compose-release.sh ($MODE)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Existing-guest installer
+        if: ${{ !cancelled() && matrix.mode == 'host' && env.CANDIDATE_IMAGE != '' }}
+        run: |
+          set -euo pipefail
+          python3 scripts/proxmox/qualify-existing-guest.py --product "$PWD/qualification-product" \
+            --baseline-image "$BASELINE_IMAGE" --baseline-commit "$BASELINE_COMMIT" \
+            --candidate-image "$CANDIDATE_IMAGE" --candidate-commit "$STAGED_SHA"
+          echo "PASS qualify-existing-guest.py" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: distroless-qualification-${{ matrix.mode }}
+          path: |
+            ${{ runner.temp }}/compose-qualification/evidence
+            ${{ runner.temp }}/panel-guest-installer-evidence.json
+          retention-days: 14
